@@ -411,26 +411,40 @@
         }
 
         function distributeRewardsAndReset() {
-            if (countdownInterval) clearInterval(countdownInterval);
-            rtdb.ref("users").orderByChild("coins").limitToLast(3).once("value", (snapshot) => {
-                if (snapshot.exists()) {
-                    snapshot.forEach((child) => {
-                        let userUid = child.key; let currentCoins = child.val().coins || 0;
-                        rtdb.ref("users/" + userUid).update({ coins: currentCoins + 100 });
-                    });
-                }
-                let nextExpiry = Date.now() + (2 * 24 * 60 * 60 * 1000);
-                let d = new Date(nextExpiry); d.setHours(21, 0, 0, 0); 
-                rtdb.ref("tournament_settings").update({ expiry: d.getTime() });
-
-                rtdb.ref("users").once("value", (usersSnapshot) => {
-                    usersSnapshot.forEach((userChild) => {
-                        rtdb.ref("users/" + userChild.key).update({ solvedCount: 0, currentPuzzle: 0 });
-                    });
-                    showNotification("🏆 Tournament Resetted!", false);
-                });
+    if (countdownInterval) clearInterval(countdownInterval);
+    
+    // 1. Pehle Top 3 players ko nikaal kar unhe bonus do
+    rtdb.ref("users").orderByChild("coins").limitToLast(3).once("value", (snapshot) => {
+        if (snapshot.exists()) {
+            snapshot.forEach((child) => {
+                let userUid = child.key; 
+                let currentCoins = child.val().coins || 0;
+                rtdb.ref("users/" + userUid).update({ coins: currentCoins + 100 });
             });
         }
+        
+        // 2. Tournament ki nayi expiry date calculate karo (Next 2 Days @ 9 PM)
+        let nextExpiry = Date.now() + (2 * 24 * 60 * 60 * 1000);
+        let d = new Date(nextExpiry); 
+        d.setHours(21, 0, 0, 0); 
+        rtdb.ref("tournament_settings").update({ expiry: d.getTime() });
+
+        // 3. AB SABHI USERS KA DATA RESET KARO (Coins bhi 10 ho jayenge)
+        rtdb.ref("users").once("value", (usersSnapshot) => {
+            if (usersSnapshot.exists()) {
+                usersSnapshot.forEach((userChild) => {
+                    rtdb.ref("users/" + userChild.key).update({ 
+                        solvedCount: 0, 
+                        currentPuzzle: 0,
+                        coins: 10 // 👈 Har tournament ke baad sabke coins shuru se refresh karne ke liye
+                    });
+                });
+            }
+            showNotification("🏆 Tournament Resetted!", false);
+        });
+    });
+        }
+        
 
         // Adsterra Social Bar Direct Link/Script triggers
         function triggerHint() {
